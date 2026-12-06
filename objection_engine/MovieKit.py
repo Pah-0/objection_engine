@@ -1,13 +1,12 @@
 from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageFile
 import ffmpeg
+import subprocess
 from .math_helpers import lerp
 from typing import Callable, Union
 from time import time, sleep
 from os import mkdir, remove, getenv, getcwd
 from shutil import rmtree
 from pydub import AudioSegment
-import cv2
-import numpy as np
 
 # NOTE: This fixes a weird issue
 # (https://github.com/Meorge/objection_engine/issues/1)
@@ -42,7 +41,7 @@ class Scene:
         if self.__root is not None:
             self.__root.make_root(self)
 
-    def render(self, video_writer: cv2.VideoWriter):
+    def render(self, video_writer):
         img = Image.new("RGBA", (self.width, self.height))
         ctx = ImageDraw.ImageDraw(img)
 
@@ -54,17 +53,15 @@ class Scene:
             if object.get_absolute_visibility():
                 object.render(img, ctx)
 
-        cv2_frame = cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
-
         if self.resolution_scale != 1.0:
-            cv2_frame = cv2.resize(
-                cv2_frame,
-                (0, 0),
-                fx=self.resolution_scale,
-                fy=self.resolution_scale,
-                interpolation=cv2.INTER_NEAREST,
+            img = img.resize(
+                (
+                    int(self.width * self.resolution_scale),
+                    int(self.height * self.resolution_scale),
+                ),
+                Image.Resampling.NEAREST,
             )
-        video_writer.write(cv2_frame)
+        video_writer.stdin.write(img.convert("RGB").tobytes())
 
     def update(self, delta: float):
         for object in self.__root.get_self_and_children_as_flat_list():
@@ -562,19 +559,19 @@ class Director:
 
         output_filename = output_filename or temp_base_name + ".mp4"
 
-        fourcc = (
-            cv2.VideoWriter_fourcc(*"h264")
-            if getenv("OE_DIRECT_H264_ENCODING", "false") == "true"
-            else cv2.VideoWriter_fourcc(*"mp4v")
-        )
-        video_writer = cv2.VideoWriter(
-            temp_video_name,
-            fourcc,
-            self.fps,
-            (
-                int(self.scene.width * resolution_scale),
-                int(self.scene.height * resolution_scale),
-            ),
+        video_width = int(self.scene.width * resolution_scale)
+        video_height = int(self.scene.height * resolution_scale)
+        direct_h264 = getenv("OE_DIRECT_H264_ENCODING", "true") == "true"
+        video_writer = subprocess.Popen(
+            [
+                "ffmpeg", "-loglevel", "error", "-y",
+                "-f", "rawvideo", "-pix_fmt", "rgb24",
+                "-s", f"{video_width}x{video_height}", "-r", str(self.fps),
+                "-i", "pipe:0", "-an", "-c:v",
+                "libx264" if direct_h264 else "mpeg4",
+                "-pix_fmt", "yuv420p", temp_video_name,
+            ],
+            stdin=subprocess.PIPE,
         )
 
         while not self.is_done:
@@ -585,20 +582,26 @@ class Director:
             self.time += 1 / self.fps
             frame += 1
 
-        video_writer.release()
+        video_writer.stdin.close()
+        if video_writer.wait() != 0:
+            raise RuntimeError("FFmpeg failed to encode the video frames")
 
         self.render_audio(frame * (1 / self.fps), temp_audio_name, volume_adjustment)
 
         video_stream = ffmpeg.input(temp_video_name)
         audio_stream = ffmpeg.input(temp_audio_name)
 
-        stream = ffmpeg.concat(video_stream, audio_stream, v=1, a=1)
+        output_options = {
+            "vcodec": "copy" if direct_h264 else "libx264",
+            "acodec": "aac",
+        }
+        if not direct_h264:
+            output_options["pix_fmt"] = "yuv420p"
         stream = ffmpeg.output(
-            stream,
+            video_stream.video,
+            audio_stream.audio,
             output_filename,
-            vcodec="h264" if getenv("OE_DIRECT_H264_ENCODING", "false") else "copy",
-            acodec="aac",
-            pix_fmt="yuv420p",
+            **output_options,
         )
         stream = ffmpeg.overwrite_output(stream)
 

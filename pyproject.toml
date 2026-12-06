@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "objection_engine"
-version = "3.5.1"
+version = "3.5.2"
 description = "Library that turns comment chains into Ace Attorney scenes, used in several bots"
 authors = ["Luis Mayo Valbuena <luismayovalbuena@outlook.es>", "Malcolm Anderson <malcolminyo@gmail.com>"]
 license = "MIT"
@@ -18,9 +18,7 @@ textblob = ">=0.20.0"
 praw = ">=7.8.0"
 tinydb = ">=4.8.2"
 google-cloud-translate = ">=3.19.0"
-opencv-python = ">=4.11.0"
 fonttools = ">=4.63.0"
-numpy = ">=2.0.0"
 rich = ">=15.0.0"
 requests = ">=2.32.3"
 toml = ">=0.10.2"
@@ -28,11 +26,10 @@ polyglot = { version = ">=16.7.4", optional = true }
 pyicu = { version = ">=2.14", optional = true }
 pycld2 = { version = ">=0.42", optional = true }
 morfessor = { version = ">=2.0.6", optional = true }
-transformers = ">=4.45.0"
-torch = ">=2.2.0"
-sentencepiece = ">=0.2.0"
 lxml = ">=6.1.0"
-huggingface-hub = "0.23.5"
+numpy = ">=2.0.0"
+onnxruntime = ">=1.20.0"
+tokenizers = ">=0.20.0"
 
 [tool.poetry.extras]
 languages = ["polyglot", "pyicu", "pycld2", "morfessor"]

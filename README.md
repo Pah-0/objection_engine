@@ -105,10 +105,9 @@ docker run --rm \
 #### Settings
 The following environment variables are honored by objection_engine:
 - oe_bypass_sentiment: If on any value other than the empty string, the sentiment analysis is bypassed
-- oe_sentiment_model: If "polyglot", polyglot will be used for sentiment analisis, if empty or "hf" it would be a huggingface model. When using polyglot models remember to do python -m polyglot download TASK:sentiment2
+- oe_sentiment_model: Defaults to "hf", which downloads the latest Hugging Face sentiment model converted to ONNX from the project's latest GitHub release and runs it with CPU ONNX Runtime. "polyglot" selects Polyglot instead. The ONNX archive is cached under `~/.cache/objection_engine/sentiment`; set `OE_SENTIMENT_CACHE_DIR` to change its parent directory or `OE_SENTIMENT_MODEL_REPOSITORY` to use a fork's releases. When using Polyglot models remember to do python -m polyglot download TASK:sentiment2
 - ~~oe_stats_server~~ (not longer supported as of Objection engine 3.3.0): If present, it will be used as the URL to post statistics to. The server responsible should be similar to https://github.com/LuisMayo/simple-server-counter
 - oe_polyglot_models: (docker only) If on polyglot model(s), the data for the model will be downloaded when starting the container.
-- OE_DIRECT_H264_ENCODING: If "true" then it will directly encode the videos in H264 with OpenCV, instead of encoding in mp4v and re-encoding later. This is faster than the default, but it requires running on windows or having a self-compiled OpenCV build in your system. If you don't know what any of this means, don't enable it.
+- OE_DIRECT_H264_ENCODING: Defaults to "true" and directly encodes video as H.264 with FFmpeg/libx264. Set to "false" to encode intermediate MPEG-4 and re-encode to H.264 during muxing.
 ## Contributing
 Since this is a tiny project we don't have strict rules about contributions. Just open a Pull Request to fix any of the project issues or any improvement you have percieved on your own. Any contributions which improve or fix the project will be accepted as long as they don't deviate too much from the project objectives. If you have doubts about whether the PR would be accepted or not you can open an issue before coding to ask for my opinion.
-

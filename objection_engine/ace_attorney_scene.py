@@ -15,9 +15,8 @@ except ImportError:
 from objection_engine.gavel_slam import GavelSlamObject
 from objection_engine.testimony_indicator import TestimonyIndicatorTextObject
 
-environ["TOKENIZERS_PARALLELISM"] = "false"  # to make HF Transformers happy
+environ["TOKENIZERS_PARALLELISM"] = "false"
 
-from transformers import pipeline
 
 from objection_engine.loading import ASSETS_FOLDER, CHARACTERS_FOLDER
 from objection_engine.loading import load_character_data, load_music_data
@@ -52,6 +51,7 @@ from math import cos, sin, pi
 from random import random
 
 from .utils import ensure_assets_are_available
+from .sentiment import hf_sentiment
 
 try:
     from rich import print
@@ -89,8 +89,6 @@ def pan_probability(x: float) -> float:
         1 + exp(-PAN_PROBABILITY_STEEPNESS * x + PAN_PROBABILITY_STEEPNESS / 2.0)
     )
 
-
-SENTIMENT_MODEL_PATH = "cardiffnlp/twitter-xlm-roberta-base-sentiment"
 
 # Maximum allowed width of a line of text
 MAX_WIDTH = 220
@@ -1127,19 +1125,8 @@ class DialogueBoxBuilder:
         self.has_gone_to_tense_music: bool = False
         self.callbacks = {} if callbacks is None else callbacks
 
-        self._sentiment_analyzer = None
-        # Hugging Face sentiment analyzer
-        if len(getenv("oe_bypass_sentiment", "")) <= 0:
-            model_setting = getenv("oe_sentiment_model", "hf")
-            if model_setting == 'hf':
-                self._sentiment_analyzer = pipeline(
-                    "sentiment-analysis",
-                    model=SENTIMENT_MODEL_PATH,
-                    tokenizer=SENTIMENT_MODEL_PATH,
-                )
-
     def hf_sentiment(self, text: str):
-        return self._sentiment_analyzer(text)[0]
+        return hf_sentiment(text)
 
     def poly_sentiment(self, text: str):
         if Text is None:
@@ -1462,8 +1449,8 @@ class DialogueBoxBuilder:
         if len(getenv("oe_bypass_sentiment", "")) > 0:
             return {"label": "neutral", "score": 1.0}
         else:
-            model_setting = getenv("oe_sentiment_model", "hf")
-            if model_setting == 'hf':
+            model_setting = getenv("oe_sentiment_model", "hf").lower() or "hf"
+            if model_setting in {'hf', 'onnx'}:
                 return self.hf_sentiment(text)
             else:
                 return self.poly_sentiment(text)

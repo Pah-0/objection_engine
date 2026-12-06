@@ -1,10 +1,10 @@
 from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageFile
-import ffmpeg
 import subprocess
 from .math_helpers import lerp
 from typing import Callable, Union
 from time import time, sleep
 from os import mkdir, remove, getenv, getcwd
+from os.path import exists
 from shutil import rmtree
 from pydub import AudioSegment
 
@@ -586,33 +586,54 @@ class Director:
         if video_writer.wait() != 0:
             raise RuntimeError("FFmpeg failed to encode the video frames")
 
-        self.render_audio(frame * (1 / self.fps), temp_audio_name, volume_adjustment)
+        try:
+            self.render_audio(
+                frame * (1 / self.fps), temp_audio_name, volume_adjustment
+            )
 
-        video_stream = ffmpeg.input(temp_video_name)
-        audio_stream = ffmpeg.input(temp_audio_name)
+            ffmpeg_cmd = [
+                "ffmpeg",
+                "-nostdin",
+                "-loglevel",
+                "error",
+                "-y",
+                "-i",
+                temp_video_name,
+                "-i",
+                temp_audio_name,
+                "-map",
+                "0:v",
+                "-map",
+                "1:a",
+                "-c:v",
+                "copy" if direct_h264 else "libx264",
+                "-c:a",
+                "aac",
+            ]
+            if not direct_h264:
+                ffmpeg_cmd.extend(["-pix_fmt", "yuv420p"])
+            ffmpeg_cmd.append(output_filename)
 
-        output_options = {
-            "vcodec": "copy" if direct_h264 else "libx264",
-            "acodec": "aac",
-        }
-        if not direct_h264:
-            output_options["pix_fmt"] = "yuv420p"
-        stream = ffmpeg.output(
-            video_stream.video,
-            audio_stream.audio,
-            output_filename,
-            **output_options,
-        )
-        stream = ffmpeg.overwrite_output(stream)
+            if "on_ffmpeg_started" in self.callbacks:
+                self.callbacks["on_ffmpeg_started"]()
 
-        if "on_ffmpeg_started" in self.callbacks:
-            self.callbacks["on_ffmpeg_started"]()
+            result = subprocess.run(
+                ffmpeg_cmd,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            if result.returncode != 0:
+                raise RuntimeError(
+                    f"FFmpeg failed to mux video and audio: {result.stderr}"
+                )
 
-        ffmpeg.run(stream, capture_stderr=True, quiet=True)
-
-        if "on_ffmpeg_finished" in self.callbacks:
-            self.callbacks["on_ffmpeg_finished"]()
-
-        # Delete frames folder and audio track
-        remove(temp_audio_name)
-        remove(temp_video_name)
+            if "on_ffmpeg_finished" in self.callbacks:
+                self.callbacks["on_ffmpeg_finished"]()
+        finally:
+            # Always clean up the temporary video and audio tracks, even if
+            # audio rendering or muxing failed.
+            for temp_path in (temp_video_name, temp_audio_name):
+                if exists(temp_path):
+                    remove(temp_path)
